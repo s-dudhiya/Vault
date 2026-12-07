@@ -26,7 +26,7 @@ jobs:
       - name: Set up Node.js
         uses: actions/setup-node@v4
         with:
-          node-version: '22'
+          node-version: '24'
           cache: 'npm'
           cache-dependency-path: Vault/package-lock.json
 
@@ -38,6 +38,15 @@ jobs:
 
       - name: Set up Gradle cache
         uses: gradle/actions/setup-gradle@v4
+
+      - name: Restore persistent signing keystore
+        if: env.HAS_SECRET_KEYSTORE != 'true'
+        env:
+          HAS_SECRET_KEYSTORE: ${{ secrets.ANDROID_KEYSTORE_BASE64 != '' }}
+        uses: actions/cache@v4
+        with:
+          path: .signing/passwault-release.keystore
+          key: passwault-release-keystore-v1
 
       - name: Install dependencies
         working-directory: Vault
@@ -64,7 +73,7 @@ jobs:
           chmod +x ./gradlew
           ./gradlew assembleRelease --no-daemon -PversionCode=${{ github.run_number }} -PversionName=1.0.${{ github.run_number }}
 
-      - name: Align and sign APK
+      - name: Align and sign APK with consistent fingerprint
         id: sign_apk
         shell: bash
         run: |
@@ -86,24 +95,27 @@ jobs:
               "$ALIGNED_APK"
             rm -f release.keystore
           else
-            keytool -genkeypair -v \
-              -keystore temp-release.keystore \
-              -alias passwault \
-              -keyalg RSA -keysize 2048 -validity 10000 \
-              -storepass passwault123 -keypass passwault123 \
-              -dname "CN=Passwault, OU=Mobile, O=Passwault, L=Unknown, S=Unknown, C=US"
+            mkdir -p .signing
+            if [ ! -f .signing/passwault-release.keystore ]; then
+              keytool -genkeypair -v \
+                -keystore .signing/passwault-release.keystore \
+                -alias passwault \
+                -keyalg RSA -keysize 2048 -validity 10000 \
+                -storepass passwault-release-key -keypass passwault-release-key \
+                -dname "CN=Passwault, OU=Mobile, O=Passwault, L=Unknown, S=Unknown, C=US"
+            fi
             "$BUILD_TOOLS_DIR/apksigner" sign \
-              --ks temp-release.keystore \
-              --ks-pass "pass:passwault123" \
+              --ks .signing/passwault-release.keystore \
+              --ks-pass "pass:passwault-release-key" \
               --ks-key-alias passwault \
-              --key-pass "pass:passwault123" \
+              --key-pass "pass:passwault-release-key" \
               --out "$FINAL_APK" \
               "$ALIGNED_APK"
-            rm -f temp-release.keystore
           fi
 
-          "$BUILD_TOOLS_DIR/apksigner" verify "$FINAL_APK"
+          SHA256_FP=$("$BUILD_TOOLS_DIR/apksigner" verify --print-certs "$FINAL_APK" | grep "SHA-256 digest" | head -n 1 | awk '{print $NF}')
           echo "apk_path=$FINAL_APK" >> "$GITHUB_OUTPUT"
+          echo "sha256_fp=$SHA256_FP" >> "$GITHUB_OUTPUT"
 
       - name: Delete previous GitHub releases
         env:
@@ -122,6 +134,8 @@ jobs:
           name: Passwault 1.0.${{ github.run_number }}
           body: |
             Automated optimized Android APK build (`Passwault_1.0.${{ github.run_number }}.apk`) for commit `${{ github.sha }}`.
+
+            - **SHA-256 Signing Fingerprint:** `${{ steps.sign_apk.outputs.sha256_fp }}`
           files: ${{ steps.sign_apk.outputs.apk_path }}
           draft: false
           prerelease: false
