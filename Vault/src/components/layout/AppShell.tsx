@@ -12,6 +12,7 @@ import { Logo } from '../common/Logo';
 import { useAuth } from '../../contexts/AuthContext';
 import { useVault } from '../../contexts/VaultContext';
 import { useToast } from '../../contexts/ToastContext';
+import { AutofillPromptModal } from '../vault/AutofillPromptModal';
 
 interface AppShellProps {
   children: React.ReactNode;
@@ -173,6 +174,8 @@ export function AppShell({ children }: AppShellProps) {
           ))}
         </div>
       </nav>
+
+      <AutofillPromptModal />
     </div>
   );
 }

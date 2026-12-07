@@ -12,7 +12,9 @@ import android.service.autofill.SaveCallback;
 import android.service.autofill.SaveInfo;
 import android.service.autofill.SaveRequest;
 import android.text.InputType;
+import android.util.Pair;
 import android.view.View;
+import android.view.ViewStructure;
 import android.view.autofill.AutofillId;
 import android.view.autofill.AutofillValue;
 import android.widget.RemoteViews;
@@ -248,6 +250,20 @@ public class PasswaultAutofillService extends AutofillService {
                 }
             }
         }
+        ViewStructure.HtmlInfo htmlInfo = node.getHtmlInfo();
+        if (htmlInfo != null && htmlInfo.getAttributes() != null) {
+            for (Pair<String, String> attr : htmlInfo.getAttributes()) {
+                String key = attr.first != null ? attr.first.toLowerCase(Locale.US) : "";
+                String val = attr.second != null ? attr.second.toLowerCase(Locale.US) : "";
+                if ("type".equals(key) && "password".equals(val)) {
+                    return true;
+                }
+                if ("autocomplete".equals(key)
+                    && (val.contains("current-password") || val.contains("new-password"))) {
+                    return true;
+                }
+            }
+        }
         int inputType = node.getInputType();
         int variation = inputType & InputType.TYPE_MASK_VARIATION;
         if ((inputType & InputType.TYPE_MASK_CLASS) == InputType.TYPE_CLASS_TEXT) {
@@ -268,6 +284,24 @@ public class PasswaultAutofillService extends AutofillService {
             for (String hint : hints) {
                 if (View.AUTOFILL_HINT_USERNAME.equalsIgnoreCase(hint)
                     || View.AUTOFILL_HINT_EMAIL_ADDRESS.equalsIgnoreCase(hint)) {
+                    return true;
+                }
+            }
+        }
+        ViewStructure.HtmlInfo htmlInfo = node.getHtmlInfo();
+        if (htmlInfo != null && htmlInfo.getAttributes() != null) {
+            for (Pair<String, String> attr : htmlInfo.getAttributes()) {
+                String key = attr.first != null ? attr.first.toLowerCase(Locale.US) : "";
+                String val = attr.second != null ? attr.second.toLowerCase(Locale.US) : "";
+                if ("type".equals(key) && "email".equals(val)) {
+                    return true;
+                }
+                if ("autocomplete".equals(key)
+                    && (val.contains("username") || val.contains("email"))) {
+                    return true;
+                }
+                if ("name".equals(key)
+                    && (val.contains("email") || val.contains("user") || val.contains("login"))) {
                     return true;
                 }
             }

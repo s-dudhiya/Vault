@@ -15,7 +15,7 @@ export interface PendingAutofillSave {
 
 interface PasswaultAutofillPluginInterface {
   getStatus(): Promise<AutofillStatus>;
-  requestEnableAutofill(): Promise<void>;
+  requestEnableAutofill(): Promise<AutofillStatus>;
   syncVault(options: {
     credentials: Array<{
       id: string;
@@ -44,9 +44,9 @@ export async function getAndroidAutofillStatus(): Promise<AutofillStatus> {
   return PasswaultAutofill.getStatus();
 }
 
-export async function requestEnableAndroidAutofill(): Promise<void> {
-  if (!isNativeAndroid()) return;
-  await PasswaultAutofill.requestEnableAutofill();
+export async function requestEnableAndroidAutofill(): Promise<AutofillStatus> {
+  if (!isNativeAndroid()) return { supported: false, enabled: false };
+  return (await PasswaultAutofill.requestEnableAutofill()) ?? getAndroidAutofillStatus();
 }
 
 export async function syncCredentialsToAndroidAutofill(

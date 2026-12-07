@@ -5,11 +5,14 @@ import android.net.Uri;
 import android.provider.Settings;
 import android.view.autofill.AutofillManager;
 
+import androidx.activity.result.ActivityResult;
+
 import com.getcapacitor.JSArray;
 import com.getcapacitor.JSObject;
 import com.getcapacitor.Plugin;
 import com.getcapacitor.PluginCall;
 import com.getcapacitor.PluginMethod;
+import com.getcapacitor.annotation.ActivityCallback;
 import com.getcapacitor.annotation.CapacitorPlugin;
 
 import org.json.JSONArray;
@@ -19,14 +22,7 @@ public class PasswaultAutofillPlugin extends Plugin {
 
     @PluginMethod
     public void getStatus(PluginCall call) {
-        AutofillManager manager = getContext().getSystemService(AutofillManager.class);
-        boolean supported = manager != null && manager.isAutofillSupported();
-        boolean enabled = manager != null && manager.hasEnabledAutofillServices();
-
-        JSObject result = new JSObject();
-        result.put("supported", supported);
-        result.put("enabled", enabled);
-        call.resolve(result);
+        call.resolve(buildStatusResult());
     }
 
     @PluginMethod
@@ -37,11 +33,31 @@ public class PasswaultAutofillPlugin extends Plugin {
             return;
         }
 
+        if (getActivity() == null) {
+            call.reject("Activity unavailable to open Autofill settings.");
+            return;
+        }
+
         Intent intent = new Intent(Settings.ACTION_REQUEST_SET_AUTOFILL_SERVICE);
         intent.setData(Uri.parse("package:" + getContext().getPackageName()));
-        intent.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK);
-        getContext().startActivity(intent);
-        call.resolve();
+        startActivityForResult(call, intent, "handleAutofillResult");
+    }
+
+    @ActivityCallback
+    private void handleAutofillResult(PluginCall call, ActivityResult result) {
+        if (call == null) return;
+        call.resolve(buildStatusResult());
+    }
+
+    private JSObject buildStatusResult() {
+        AutofillManager manager = getContext().getSystemService(AutofillManager.class);
+        boolean supported = manager != null && manager.isAutofillSupported();
+        boolean enabled = manager != null && manager.hasEnabledAutofillServices();
+
+        JSObject result = new JSObject();
+        result.put("supported", supported);
+        result.put("enabled", enabled);
+        return result;
     }
 
     @PluginMethod

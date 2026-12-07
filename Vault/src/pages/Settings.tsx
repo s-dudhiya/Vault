@@ -403,7 +403,8 @@ export function Settings() {
               size="sm"
               onClick={async () => {
                 try {
-                  await requestEnableAndroidAutofill();
+                  const updated = await requestEnableAndroidAutofill();
+                  setAutofillStatus(updated);
                 } catch (err) {
                   showToast({
                     title: 'Autofill unavailable',
