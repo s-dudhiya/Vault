@@ -11,7 +11,7 @@ interface AuthLayoutProps {
 
 export function AuthLayout({ title, subtitle, children }: AuthLayoutProps) {
   return (
-    <div className="flex min-h-dvh flex-col justify-between bg-bg px-4 py-8 sm:px-6">
+    <div className="flex min-h-dvh flex-col justify-between bg-bg px-4 pt-[calc(2rem+env(safe-area-inset-top))] pb-[calc(2rem+env(safe-area-inset-bottom))] sm:px-6">
       <div className="mx-auto w-full max-w-md space-y-6">
         <div className="flex items-center justify-between">
           <Logo />

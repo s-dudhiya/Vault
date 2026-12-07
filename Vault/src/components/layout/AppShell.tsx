@@ -117,7 +117,7 @@ export function AppShell({ children }: AppShellProps) {
       </aside>
 
       {/* Mobile Top Header */}
-      <header className="sticky top-0 z-30 flex h-14 items-center justify-between border-b border-border bg-surface px-4 md:hidden">
+      <header className="sticky top-0 z-30 flex min-h-[3.5rem] items-center justify-between border-b border-border bg-surface px-4 pt-[env(safe-area-inset-top)] md:hidden">
         <NavLink to="/dashboard">
           <Logo />
         </NavLink>
