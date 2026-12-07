@@ -1,0 +1,56 @@
+@import "tailwindcss";
+
+@theme {
+  --font-sans: "DM Sans", system-ui, -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif;
+  --font-mono: "IBM Plex Mono", ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace;
+
+  --color-bg: #F6F5F1;
+  --color-surface: #FFFFFF;
+  --color-surface-subtle: #EEEDE8;
+  --color-border: #DDDAD2;
+  --color-border-strong: #C5C0B5;
+
+  --color-primary: #1C3D47;
+  --color-primary-hover: #152E36;
+  --color-primary-tint: #E7EFF1;
+
+  --color-secondary: #4A6274;
+  --color-accent: #9A7B4F;
+
+  --color-text: #1A2024;
+  --color-text-secondary: #4E5A62;
+  --color-text-muted: #76828A;
+
+  --color-success: #2B6156;
+  --color-success-tint: #E7F0EE;
+  --color-warning: #92622B;
+  --color-warning-tint: #F5EDE3;
+  --color-danger: #8E3538;
+  --color-danger-tint: #F5E8E8;
+}
+
+@layer base {
+  html {
+    font-family: var(--font-sans);
+    background-color: var(--color-bg);
+    color: var(--color-text);
+    -webkit-tap-highlight-color: transparent;
+  }
+
+  body {
+    margin: 0;
+    min-height: 100dvh;
+    overflow-x: hidden;
+  }
+
+  button:not(:disabled),
+  a[href],
+  select:not(:disabled) {
+    cursor: pointer;
+  }
+
+  :focus-visible {
+    outline: 2px solid var(--color-primary);
+    outline-offset: 2px;
+  }
+}

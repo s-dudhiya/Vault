@@ -1,0 +1,291 @@
+package com.passwault.app.autofill;
+
+import android.app.assist.AssistStructure;
+import android.os.CancellationSignal;
+import android.service.autofill.AutofillService;
+import android.service.autofill.Dataset;
+import android.service.autofill.FillCallback;
+import android.service.autofill.FillContext;
+import android.service.autofill.FillRequest;
+import android.service.autofill.FillResponse;
+import android.service.autofill.SaveCallback;
+import android.service.autofill.SaveInfo;
+import android.service.autofill.SaveRequest;
+import android.text.InputType;
+import android.view.View;
+import android.view.autofill.AutofillId;
+import android.view.autofill.AutofillValue;
+import android.widget.RemoteViews;
+
+import com.passwault.app.R;
+
+import java.util.ArrayList;
+import java.util.List;
+import java.util.Locale;
+
+/**
+ * Android system AutofillService that detects username/email and password fields
+ * across browsers and native apps, fills matching credentials, and captures new logins.
+ */
+public class PasswaultAutofillService extends AutofillService {
+
+    private static final class ParsedFields {
+        AutofillId usernameId;
+        AutofillId passwordId;
+        String usernameValue;
+        String passwordValue;
+        String webDomain;
+        String packageName;
+    }
+
+    @Override
+    public void onFillRequest(
+        FillRequest request,
+        CancellationSignal cancellationSignal,
+        FillCallback callback
+    ) {
+        List<FillContext> contexts = request.getFillContexts();
+        if (contexts == null || contexts.isEmpty()) {
+            callback.onSuccess(null);
+            return;
+        }
+
+        AssistStructure structure = contexts.get(contexts.size() - 1).getStructure();
+        ParsedFields parsed = parseStructure(structure);
+
+        if (parsed.usernameId == null && parsed.passwordId == null) {
+            callback.onSuccess(null);
+            return;
+        }
+
+        List<AutofillVaultStore.CachedCredential> allCreds = AutofillVaultStore.getCredentials(this);
+        List<AutofillVaultStore.CachedCredential> matched = filterMatchingCredentials(
+            allCreds,
+            parsed.webDomain,
+            parsed.packageName
+        );
+
+        FillResponse.Builder responseBuilder = new FillResponse.Builder();
+        boolean hasDatasets = false;
+
+        for (AutofillVaultStore.CachedCredential cred : matched) {
+            Dataset.Builder datasetBuilder = new Dataset.Builder();
+            RemoteViews presentation = buildPresentation(cred.platformName, cred.username);
+            boolean hasField = false;
+
+            if (parsed.usernameId != null && !cred.username.isEmpty()) {
+                datasetBuilder.setValue(
+                    parsed.usernameId,
+                    AutofillValue.forText(cred.username),
+                    presentation
+                );
+                hasField = true;
+            }
+            if (parsed.passwordId != null && !cred.password.isEmpty()) {
+                datasetBuilder.setValue(
+                    parsed.passwordId,
+                    AutofillValue.forText(cred.password),
+                    presentation
+                );
+                hasField = true;
+            }
+
+            if (hasField) {
+                responseBuilder.addDataset(datasetBuilder.build());
+                hasDatasets = true;
+            }
+        }
+
+        if (parsed.passwordId != null) {
+            int saveType = SaveInfo.SAVE_DATA_TYPE_PASSWORD;
+            List<AutofillId> requiredIds = new ArrayList<>();
+            requiredIds.add(parsed.passwordId);
+            if (parsed.usernameId != null) {
+                saveType |= SaveInfo.SAVE_DATA_TYPE_USERNAME;
+                requiredIds.add(parsed.usernameId);
+            }
+            SaveInfo saveInfo = new SaveInfo.Builder(
+                saveType,
+                requiredIds.toArray(new AutofillId[0])
+            ).build();
+            responseBuilder.setSaveInfo(saveInfo);
+        }
+
+        if (!hasDatasets && parsed.passwordId == null) {
+            callback.onSuccess(null);
+            return;
+        }
+
+        callback.onSuccess(responseBuilder.build());
+    }
+
+    @Override
+    public void onSaveRequest(SaveRequest request, SaveCallback callback) {
+        List<FillContext> contexts = request.getFillContexts();
+        if (contexts == null || contexts.isEmpty()) {
+            callback.onSuccess();
+            return;
+        }
+
+        AssistStructure structure = contexts.get(contexts.size() - 1).getStructure();
+        ParsedFields parsed = parseStructure(structure);
+
+        if (parsed.passwordValue != null && !parsed.passwordValue.isEmpty()) {
+            String domain = parsed.webDomain != null && !parsed.webDomain.isEmpty()
+                ? parsed.webDomain
+                : parsed.packageName;
+            String platform = derivePlatformName(domain);
+            String websiteUrl = parsed.webDomain != null && !parsed.webDomain.isEmpty()
+                ? "https://" + parsed.webDomain
+                : "";
+            String username = parsed.usernameValue != null ? parsed.usernameValue : "";
+
+            AutofillVaultStore.addPendingSave(
+                this,
+                platform,
+                username,
+                parsed.passwordValue,
+                websiteUrl
+            );
+        }
+
+        callback.onSuccess();
+    }
+
+    private RemoteViews buildPresentation(String platformName, String username) {
+        RemoteViews views = new RemoteViews(getPackageName(), R.layout.autofill_item);
+        views.setTextViewText(R.id.autofill_platform, platformName);
+        views.setTextViewText(R.id.autofill_username, username);
+        return views;
+    }
+
+    private List<AutofillVaultStore.CachedCredential> filterMatchingCredentials(
+        List<AutofillVaultStore.CachedCredential> all,
+        String webDomain,
+        String packageName
+    ) {
+        if (all.isEmpty()) return all;
+
+        List<AutofillVaultStore.CachedCredential> exact = new ArrayList<>();
+        String domainLower = webDomain != null ? webDomain.toLowerCase(Locale.US) : "";
+        String pkgLower = packageName != null ? packageName.toLowerCase(Locale.US) : "";
+
+        for (AutofillVaultStore.CachedCredential cred : all) {
+            String urlLower = cred.websiteUrl.toLowerCase(Locale.US);
+            String platformLower = cred.platformName.toLowerCase(Locale.US);
+            if (!domainLower.isEmpty() && (urlLower.contains(domainLower) || domainLower.contains(platformLower))) {
+                exact.add(cred);
+            } else if (!pkgLower.isEmpty() && !platformLower.isEmpty() && pkgLower.contains(platformLower)) {
+                exact.add(cred);
+            }
+        }
+
+        return exact.isEmpty() ? all : exact;
+    }
+
+    private String derivePlatformName(String raw) {
+        if (raw == null || raw.isEmpty()) return "Saved Login";
+        String cleaned = raw.replaceFirst("^www\\.", "");
+        String[] parts = cleaned.split("\\.");
+        if (parts.length >= 2) {
+            String core = parts[parts.length - 2];
+            if (!core.isEmpty()) {
+                return Character.toUpperCase(core.charAt(0)) + core.substring(1);
+            }
+        }
+        return cleaned;
+    }
+
+    private ParsedFields parseStructure(AssistStructure structure) {
+        ParsedFields parsed = new ParsedFields();
+        if (structure.getActivityComponent() != null) {
+            parsed.packageName = structure.getActivityComponent().getPackageName();
+        }
+        int windowCount = structure.getWindowNodeCount();
+        for (int i = 0; i < windowCount; i++) {
+            AssistStructure.WindowNode windowNode = structure.getWindowNodeAt(i);
+            traverseNode(windowNode.getRootViewNode(), parsed);
+        }
+        return parsed;
+    }
+
+    private void traverseNode(AssistStructure.ViewNode node, ParsedFields parsed) {
+        if (node == null) return;
+
+        if ((parsed.webDomain == null || parsed.webDomain.isEmpty())
+            && node.getWebDomain() != null
+            && !node.getWebDomain().isEmpty()) {
+            parsed.webDomain = node.getWebDomain();
+        }
+
+        AutofillId autofillId = node.getAutofillId();
+        if (autofillId != null && node.getAutofillType() == View.AUTOFILL_TYPE_TEXT) {
+            if (isPasswordNode(node)) {
+                parsed.passwordId = autofillId;
+                if (node.getAutofillValue() != null && node.getAutofillValue().isText()) {
+                    parsed.passwordValue = node.getAutofillValue().getTextValue().toString();
+                }
+            } else if (isUsernameNode(node)) {
+                parsed.usernameId = autofillId;
+                if (node.getAutofillValue() != null && node.getAutofillValue().isText()) {
+                    parsed.usernameValue = node.getAutofillValue().getTextValue().toString();
+                }
+            }
+        }
+
+        int childCount = node.getChildCount();
+        for (int i = 0; i < childCount; i++) {
+            traverseNode(node.getChildAt(i), parsed);
+        }
+    }
+
+    private boolean isPasswordNode(AssistStructure.ViewNode node) {
+        String[] hints = node.getAutofillHints();
+        if (hints != null) {
+            for (String hint : hints) {
+                if (View.AUTOFILL_HINT_PASSWORD.equalsIgnoreCase(hint)) {
+                    return true;
+                }
+            }
+        }
+        int inputType = node.getInputType();
+        int variation = inputType & InputType.TYPE_MASK_VARIATION;
+        if ((inputType & InputType.TYPE_MASK_CLASS) == InputType.TYPE_CLASS_TEXT) {
+            if (variation == InputType.TYPE_TEXT_VARIATION_PASSWORD
+                || variation == InputType.TYPE_TEXT_VARIATION_WEB_PASSWORD
+                || variation == InputType.TYPE_TEXT_VARIATION_VISIBLE_PASSWORD) {
+                return true;
+            }
+        }
+        String idEntry = node.getIdEntry() != null ? node.getIdEntry().toLowerCase(Locale.US) : "";
+        String hint = node.getHint() != null ? node.getHint().toLowerCase(Locale.US) : "";
+        return idEntry.contains("password") || hint.contains("password");
+    }
+
+    private boolean isUsernameNode(AssistStructure.ViewNode node) {
+        String[] hints = node.getAutofillHints();
+        if (hints != null) {
+            for (String hint : hints) {
+                if (View.AUTOFILL_HINT_USERNAME.equalsIgnoreCase(hint)
+                    || View.AUTOFILL_HINT_EMAIL_ADDRESS.equalsIgnoreCase(hint)) {
+                    return true;
+                }
+            }
+        }
+        int inputType = node.getInputType();
+        int variation = inputType & InputType.TYPE_MASK_VARIATION;
+        if ((inputType & InputType.TYPE_MASK_CLASS) == InputType.TYPE_CLASS_TEXT) {
+            if (variation == InputType.TYPE_TEXT_VARIATION_EMAIL_ADDRESS
+                || variation == InputType.TYPE_TEXT_VARIATION_WEB_EMAIL_ADDRESS) {
+                return true;
+            }
+        }
+        String idEntry = node.getIdEntry() != null ? node.getIdEntry().toLowerCase(Locale.US) : "";
+        String hint = node.getHint() != null ? node.getHint().toLowerCase(Locale.US) : "";
+        return idEntry.contains("email")
+            || idEntry.contains("user")
+            || idEntry.contains("login")
+            || hint.contains("email")
+            || hint.contains("username");
+    }
+}
