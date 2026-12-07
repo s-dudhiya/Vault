@@ -62,7 +62,7 @@ public class PasswaultAutofillPlugin extends Plugin {
         JSONArray pending = AutofillVaultStore.consumePendingSaves(getContext());
         JSObject result = new JSObject();
         try {
-            result.put("items", JSArray.from(pending.toString()));
+            result.put("items", new JSArray(pending.toString()));
         } catch (Exception e) {
             result.put("items", new JSArray());
         }

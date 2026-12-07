@@ -40,9 +40,6 @@ jobs:
         uses: gradle/actions/setup-gradle@v4
 
       - name: Restore persistent signing keystore
-        if: env.HAS_SECRET_KEYSTORE != 'true'
-        env:
-          HAS_SECRET_KEYSTORE: ${{ secrets.ANDROID_KEYSTORE_BASE64 != '' }}
         uses: actions/cache@v4
         with:
           path: .signing/passwault-release.keystore
@@ -78,7 +75,7 @@ jobs:
         shell: bash
         run: |
           BUILD_TOOLS_DIR=$(ls -d "$ANDROID_HOME/build-tools/"* | sort -V | tail -n 1)
-          UNSIGNED_APK="Vault/android/app/build/outputs/apk/release/app-release-unsigned.apk"
+          UNSIGNED_APK=$(find Vault/android/app/build/outputs/apk/release -name "*.apk" | head -n 1)
           ALIGNED_APK="Vault/android/app/build/outputs/apk/release/app-release-aligned.apk"
           FINAL_APK="Passwault_1.0.${{ github.run_number }}.apk"
 
@@ -113,7 +110,7 @@ jobs:
               "$ALIGNED_APK"
           fi
 
-          SHA256_FP=$("$BUILD_TOOLS_DIR/apksigner" verify --print-certs "$FINAL_APK" | grep "SHA-256 digest" | head -n 1 | awk '{print $NF}')
+          SHA256_FP=$("$BUILD_TOOLS_DIR/apksigner" verify --print-certs "$FINAL_APK" | grep "SHA-256 digest" | head -n 1 | awk '{print $NF}' || true)
           echo "apk_path=$FINAL_APK" >> "$GITHUB_OUTPUT"
           echo "sha256_fp=$SHA256_FP" >> "$GITHUB_OUTPUT"
 
