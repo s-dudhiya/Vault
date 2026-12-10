@@ -102,19 +102,19 @@ public class PasswaultAutofillService extends AutofillService {
 
         if (parsed.passwordId != null) {
             int saveType = SaveInfo.SAVE_DATA_TYPE_PASSWORD;
-            List<AutofillId> requiredIds = new ArrayList<>();
-            requiredIds.add(parsed.passwordId);
             if (parsed.usernameId != null) {
                 saveType |= SaveInfo.SAVE_DATA_TYPE_USERNAME;
-                requiredIds.add(parsed.usernameId);
             }
-            SaveInfo saveInfo = new SaveInfo.Builder(
+            SaveInfo.Builder saveBuilder = new SaveInfo.Builder(
                 saveType,
-                requiredIds.toArray(new AutofillId[0])
-            )
-                .setFlags(SaveInfo.FLAG_SAVE_ON_ALL_VIEWS_INVISIBLE)
-                .build();
-            responseBuilder.setSaveInfo(saveInfo);
+                new AutofillId[] { parsed.passwordId }
+            ).setFlags(SaveInfo.FLAG_SAVE_ON_ALL_VIEWS_INVISIBLE);
+
+            if (parsed.usernameId != null) {
+                saveBuilder.setOptionalIds(new AutofillId[] { parsed.usernameId });
+            }
+
+            responseBuilder.setSaveInfo(saveBuilder.build());
         }
 
         if (!hasDatasets && parsed.passwordId == null) {
@@ -133,24 +133,42 @@ public class PasswaultAutofillService extends AutofillService {
             return;
         }
 
-        AssistStructure structure = contexts.get(contexts.size() - 1).getStructure();
-        ParsedFields parsed = parseStructure(structure);
+        String bestDomain = null;
+        String bestPackage = null;
+        String bestUsername = null;
+        String bestPassword = null;
 
-        if (parsed.passwordValue != null && !parsed.passwordValue.isEmpty()) {
-            String domain = parsed.webDomain != null && !parsed.webDomain.isEmpty()
-                ? parsed.webDomain
-                : parsed.packageName;
+        for (FillContext context : contexts) {
+            ParsedFields parsed = parseStructure(context.getStructure());
+            if (parsed.webDomain != null && !parsed.webDomain.isEmpty()) {
+                bestDomain = parsed.webDomain;
+            }
+            if (parsed.packageName != null && !parsed.packageName.isEmpty()) {
+                bestPackage = parsed.packageName;
+            }
+            if (parsed.usernameValue != null && !parsed.usernameValue.isEmpty()) {
+                bestUsername = parsed.usernameValue;
+            }
+            if (parsed.passwordValue != null && !parsed.passwordValue.isEmpty()) {
+                bestPassword = parsed.passwordValue;
+            }
+        }
+
+        if (bestPassword != null && !bestPassword.isEmpty()) {
+            String domain = bestDomain != null && !bestDomain.isEmpty()
+                ? bestDomain
+                : bestPackage;
             String platform = derivePlatformName(domain);
-            String websiteUrl = parsed.webDomain != null && !parsed.webDomain.isEmpty()
-                ? "https://" + parsed.webDomain
+            String websiteUrl = bestDomain != null && !bestDomain.isEmpty()
+                ? "https://" + bestDomain
                 : "";
-            String username = parsed.usernameValue != null ? parsed.usernameValue : "";
+            String username = bestUsername != null ? bestUsername : "";
 
             AutofillVaultStore.addPendingSave(
                 this,
                 platform,
                 username,
-                parsed.passwordValue,
+                bestPassword,
                 websiteUrl
             );
         }
