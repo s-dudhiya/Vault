@@ -5,31 +5,27 @@
     android:orientation="horizontal"
     android:gravity="center_vertical"
     android:background="#FFFFFF"
-    android:paddingEnd="14dp">
+    android:paddingStart="12dp"
+    android:paddingEnd="14dp"
+    android:paddingTop="10dp"
+    android:paddingBottom="10dp">
 
-    <View
-        android:layout_width="4dp"
-        android:layout_height="match_parent"
-        android:minHeight="48dp"
-        android:background="#1C3D47" />
-
-    <ImageView
+    <TextView
         android:layout_width="28dp"
         android:layout_height="28dp"
-        android:layout_marginStart="12dp"
         android:layout_marginEnd="10dp"
         android:background="#1C3D47"
-        android:padding="4dp"
-        android:src="@drawable/ic_launcher_foreground"
-        android:contentDescription="@string/app_name" />
+        android:gravity="center"
+        android:text="P"
+        android:textColor="#FFFFFF"
+        android:textSize="13sp"
+        android:textStyle="bold" />
 
     <LinearLayout
         android:layout_width="0dp"
         android:layout_height="wrap_content"
         android:layout_weight="1"
-        android:orientation="vertical"
-        android:paddingTop="10dp"
-        android:paddingBottom="10dp">
+        android:orientation="vertical">
 
         <TextView
             android:id="@+id/autofill_platform"
