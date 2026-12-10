@@ -73,6 +73,34 @@ jobs:
           export VITE_SUPABASE_ANON_KEY="${VITE_SUPABASE_ANON_KEY:-sb_publishable_yfASwXvWU8n8lGJFuYqVcw_EpaKXn5Y}"
           npm run build
 
+      - name: Install Extension dependencies
+        working-directory: Extension
+        run: npm ci
+
+      - name: Build Extension bundle
+        working-directory: Extension
+        env:
+          VITE_SUPABASE_URL: ${{ secrets.VITE_SUPABASE_URL }}
+          VITE_SUPABASE_ANON_KEY: ${{ secrets.VITE_SUPABASE_ANON_KEY }}
+        run: |
+          export VITE_SUPABASE_URL="${VITE_SUPABASE_URL:-https://aljblbambeyxjowunrjx.supabase.co}"
+          export VITE_SUPABASE_ANON_KEY="${VITE_SUPABASE_ANON_KEY:-sb_publishable_yfASwXvWU8n8lGJFuYqVcw_EpaKXn5Y}"
+          npm run build
+
+      - name: Package Extension zip with one-click updater
+        id: pkg_ext
+        shell: bash
+        run: |
+          EXT_ZIP="Passwault_Extension_${{ steps.app_version.outputs.version }}.zip"
+          cat << 'EOF' > Extension/dist/update.bat
+          @echo off
+          echo Updating Passwault Extension from latest release...
+          powershell -NoProfile -Command "$rel = Invoke-RestMethod 'https://api.github.com/repos/s-dudhiya/Vault/releases/latest'; $asset = $rel.assets | Where-Object { $_.name -like 'Passwault_Extension_*.zip' } | Select-Object -First 1; if (-not $asset) { Write-Host 'No extension zip found.'; exit 1 }; $zip = Join-Path $env:TEMP 'passwault-ext.zip'; Invoke-WebRequest $asset.browser_download_url -OutFile $zip; Expand-Archive -Path $zip -DestinationPath '%~dp0' -Force; Remove-Item $zip -Force; Write-Host 'Updated! Now click Reload in chrome://extensions.'"
+          pause
+          EOF
+          (cd Extension/dist && zip -r "../../$EXT_ZIP" .)
+          echo "ext_zip=$EXT_ZIP" >> "$GITHUB_OUTPUT"
+
       - name: Sync Capacitor Android project
         working-directory: Vault
         run: npx cap sync android
@@ -146,7 +174,9 @@ jobs:
             Automated optimized Android APK build (`Passwault_${{ steps.app_version.outputs.version }}.apk`) for commit `${{ github.sha }}`.
 
             - **SHA-256 Signing Fingerprint:** `${{ steps.sign_apk.outputs.sha256_fp }}`
-          files: ${{ steps.sign_apk.outputs.apk_path }}
+          files: |
+            ${{ steps.sign_apk.outputs.apk_path }}
+            ${{ steps.pkg_ext.outputs.ext_zip }}
           draft: false
           prerelease: false
 

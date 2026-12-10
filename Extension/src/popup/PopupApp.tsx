@@ -1,5 +1,6 @@
 import React, { useCallback, useEffect, useMemo, useState } from 'react';
 import {
+  ArrowDownToLine,
   Check,
   Copy,
   Edit2,
@@ -69,6 +70,43 @@ export function PopupApp() {
   // Generator
   const [genLength, setGenLength] = useState(20);
   const [generated, setGenerated] = useState(() => generateSecurePassword(20));
+
+  // Extension update check
+  const [extUpdate, setExtUpdate] = useState<{
+    version: string;
+    zipUrl: string;
+  } | null>(null);
+
+  useEffect(() => {
+    const currentVer = chrome.runtime.getManifest().version;
+    fetch('https://api.github.com/repos/s-dudhiya/Vault/releases/latest', {
+      cache: 'no-store',
+    })
+      .then((r) => (r.ok ? r.json() : null))
+      .then((rel) => {
+        if (!rel?.tag_name || !Array.isArray(rel.assets)) return;
+        const latest = String(rel.tag_name).replace(/^v/i, '');
+        const a = latest.split('.').map((n: string) => parseInt(n, 10) || 0);
+        const b = currentVer.split('.').map((n) => parseInt(n, 10) || 0);
+        const isNewer =
+          a[0] > b[0] ||
+          (a[0] === b[0] && a[1] > b[1]) ||
+          (a[0] === b[0] && a[1] === b[1] && (a[2] ?? 0) > (b[2] ?? 0));
+        if (!isNewer) return;
+        const zipAsset = rel.assets.find(
+          (x: { name?: string; browser_download_url?: string }) =>
+            typeof x.name === 'string' &&
+            x.name.startsWith('Passwault_Extension_') &&
+            x.name.endsWith('.zip')
+        );
+        if (zipAsset?.browser_download_url) {
+          setExtUpdate({ version: latest, zipUrl: zipAsset.browser_download_url });
+        }
+      })
+      .catch(() => {
+        // Ignore offline/network errors
+      });
+  }, []);
 
   const loadState = useCallback(async () => {
     setLoading(true);
@@ -295,6 +333,17 @@ export function PopupApp() {
             <Shield className="h-4 w-4" />
           </div>
           <span className="text-sm font-semibold tracking-tight">Passwault</span>
+          {extUpdate && (
+            <button
+              type="button"
+              onClick={() => chrome.tabs.create({ url: extUpdate.zipUrl })}
+              title={`Download extension v${extUpdate.version}`}
+              className="inline-flex items-center gap-1 rounded bg-primary-tint px-2 py-0.5 text-[10px] font-medium text-primary hover:bg-primary hover:text-surface"
+            >
+              <ArrowDownToLine className="h-3 w-3" />
+              v{extUpdate.version}
+            </button>
+          )}
         </div>
 
         {state?.authenticated && (
