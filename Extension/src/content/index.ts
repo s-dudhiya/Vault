@@ -460,11 +460,17 @@ function bindPasswordField(passwordInput: HTMLInputElement) {
     attachFieldListeners(usernameInput);
   }
 
+  let lastCapturedSig = '';
+
   const captureSubmission = () => {
     const pwd = passwordInput.value;
     if (!pwd) return;
     const user = usernameInput?.value?.trim() || '';
     const hostname = window.location.hostname;
+    const sig = `${hostname}|${user}|${pwd}`;
+    if (sig === lastCapturedSig) return;
+    lastCapturedSig = sig;
+
     const payload = {
       hostname,
       website_url: window.location.origin,
@@ -480,9 +486,35 @@ function bindPasswordField(passwordInput: HTMLInputElement) {
     });
   };
 
+  passwordInput.addEventListener('keydown', (e) => {
+    if (e.key === 'Enter' && passwordInput.value) {
+      captureSubmission();
+    }
+  });
+
   if (passwordInput.form) {
-    passwordInput.form.addEventListener('submit', captureSubmission);
+    passwordInput.form.addEventListener('submit', captureSubmission, true);
   }
+
+  const container: ParentNode =
+    passwordInput.form ?? passwordInput.closest('div, section, main') ?? document;
+  container.addEventListener(
+    'click',
+    (e) => {
+      const target = e.target as HTMLElement | null;
+      const btn = target?.closest('button, input[type="submit"], [role="button"]');
+      if (btn && passwordInput.value) {
+        captureSubmission();
+      }
+    },
+    true
+  );
+
+  window.addEventListener('pagehide', () => {
+    if (passwordInput.value) {
+      captureSubmission();
+    }
+  });
 }
 
 function scanForms() {
