@@ -96,7 +96,7 @@ export async function createVaultKeyBundle(masterPassword: string) {
     'raw',
     rawVaultKey,
     { name: 'AES-GCM', length: 256 },
-    false,
+    true,
     ['encrypt', 'decrypt']
   );
 
@@ -144,12 +144,26 @@ export async function unlockVaultKey(
     'raw',
     rawVaultKey,
     { name: 'AES-GCM', length: 256 },
-    false,
+    true,
     ['encrypt', 'decrypt']
   );
 
   rawVaultKey.fill(0);
   return vaultKey;
+}
+
+export async function exportVaultKeyJwk(vaultKey: CryptoKey): Promise<JsonWebKey> {
+  return getCrypto().subtle.exportKey('jwk', vaultKey);
+}
+
+export async function importVaultKeyJwk(jwk: JsonWebKey): Promise<CryptoKey> {
+  return getCrypto().subtle.importKey(
+    'jwk',
+    jwk,
+    { name: 'AES-GCM', length: 256 },
+    true,
+    ['encrypt', 'decrypt']
+  );
 }
 
 export async function encryptField(

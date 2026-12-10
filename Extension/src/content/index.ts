@@ -90,6 +90,30 @@ function ensureShadowRoot(): ShadowRoot {
       border-color: #1C3D47;
       color: #FFFFFF;
     }
+    .pw-unlock-box { padding: 10px 12px; display: flex; flex-direction: column; gap: 8px; }
+    .pw-unlock-label { font-size: 11px; color: #4E5A62; }
+    .pw-unlock-row { display: flex; gap: 6px; }
+    .pw-input {
+      flex: 1;
+      min-width: 0;
+      padding: 6px 8px;
+      border: 1px solid #C5C0B5;
+      border-radius: 6px;
+      font-size: 12px;
+      color: #1A2024;
+      background: #FFFFFF;
+    }
+    .pw-input:focus { outline: 2px solid #1C3D47; outline-offset: -1px; }
+    .pw-err { font-size: 11px; color: #8E3538; margin: 0; }
+    .pw-close-x {
+      background: transparent;
+      border: none;
+      color: #76828A;
+      cursor: pointer;
+      font-size: 14px;
+      line-height: 1;
+      padding: 0 2px;
+    }
   `;
   shadowRoot.appendChild(style);
   return shadowRoot;
@@ -154,6 +178,7 @@ async function openAutofillDropdown(
 
   let res: {
     ok?: boolean;
+    authenticated?: boolean;
     unlocked?: boolean;
     matches?: MatchItem[];
   };
@@ -167,12 +192,16 @@ async function openAutofillDropdown(
     return;
   }
 
-  // Only show dropdown when unlocked and matching credentials exist
-  if (!res?.ok || !res.unlocked || !res.matches || res.matches.length === 0) {
+  if (!res?.ok || !res.authenticated) {
     return;
   }
 
-  // Do not open if the user already moved focus away
+  // If unlocked and no matches exist for this site, do not clutter the page
+  if (res.unlocked && (!res.matches || res.matches.length === 0)) {
+    return;
+  }
+
+  // Do not open if the user already moved focus away (unless clicking unlock)
   if (document.activeElement !== anchorInput) {
     return;
   }
@@ -181,15 +210,88 @@ async function openAutofillDropdown(
   const rect = anchorInput.getBoundingClientRect();
   const dropdown = document.createElement('div');
   dropdown.className = 'pw-dropdown';
-  dropdown.style.top = `${Math.min(window.innerHeight - 160, rect.bottom + 4)}px`;
+  dropdown.style.top = `${Math.min(window.innerHeight - 170, rect.bottom + 4)}px`;
   dropdown.style.left = `${Math.max(8, Math.min(window.innerWidth - 290, rect.left))}px`;
 
   const header = document.createElement('div');
   header.className = 'pw-header';
-  header.textContent = 'Passwault Autofill';
+  const headerTitle = document.createElement('span');
+  headerTitle.textContent = res.unlocked ? 'Passwault Autofill' : 'Unlock Passwault';
+  const closeBtn = document.createElement('button');
+  closeBtn.type = 'button';
+  closeBtn.className = 'pw-close-x';
+  closeBtn.textContent = '×';
+  closeBtn.setAttribute('aria-label', 'Close');
+  closeBtn.addEventListener('mousedown', (e) => {
+    e.preventDefault();
+    closeDropdown();
+  });
+  header.appendChild(headerTitle);
+  header.appendChild(closeBtn);
   dropdown.appendChild(header);
 
-  for (const item of res.matches) {
+  if (!res.unlocked) {
+    const form = document.createElement('form');
+    form.className = 'pw-unlock-box';
+
+    const label = document.createElement('div');
+    label.className = 'pw-unlock-label';
+    label.textContent = 'Enter Master Password to unlock autofill:';
+
+    const row = document.createElement('div');
+    row.className = 'pw-unlock-row';
+
+    const input = document.createElement('input');
+    input.type = 'password';
+    input.className = 'pw-input';
+    input.placeholder = 'Master Password';
+    input.required = true;
+
+    const unlockBtn = document.createElement('button');
+    unlockBtn.type = 'submit';
+    unlockBtn.className = 'pw-btn pw-btn-primary';
+    unlockBtn.textContent = 'Unlock';
+
+    const errEl = document.createElement('p');
+    errEl.className = 'pw-err';
+    errEl.style.display = 'none';
+
+    form.addEventListener('submit', async (e) => {
+      e.preventDefault();
+      errEl.style.display = 'none';
+      unlockBtn.disabled = true;
+      unlockBtn.textContent = '...';
+      try {
+        const unlockRes = await chrome.runtime.sendMessage({
+          type: 'UNLOCK_VAULT',
+          payload: { masterPassword: input.value },
+        });
+        if (!unlockRes?.ok) {
+          throw new Error(unlockRes?.error || 'Incorrect master password.');
+        }
+        closeDropdown();
+        anchorInput.focus();
+        await openAutofillDropdown(anchorInput, passwordInput, usernameInput);
+      } catch (err) {
+        errEl.textContent = err instanceof Error ? err.message : 'Unlock failed.';
+        errEl.style.display = 'block';
+        unlockBtn.disabled = false;
+        unlockBtn.textContent = 'Unlock';
+      }
+    });
+
+    row.appendChild(input);
+    row.appendChild(unlockBtn);
+    form.appendChild(label);
+    form.appendChild(row);
+    form.appendChild(errEl);
+    dropdown.appendChild(form);
+    root.appendChild(dropdown);
+    activeDropdown = dropdown;
+    return;
+  }
+
+  for (const item of res.matches ?? []) {
     const btn = document.createElement('button');
     btn.type = 'button';
     btn.className = 'pw-item';
@@ -259,7 +361,16 @@ function showSavePrompt(pending: {
   saveBtn.type = 'button';
   saveBtn.className = 'pw-btn pw-btn-primary';
   saveBtn.textContent = 'Save to Passwault';
-  saveBtn.addEventListener('click', async () => {
+
+  let unlockRow: HTMLElement | null = null;
+  let unlockInput: HTMLInputElement | null = null;
+  const errEl = document.createElement('p');
+  errEl.className = 'pw-err';
+  errEl.style.display = 'none';
+  errEl.style.marginTop = '8px';
+
+  const attemptSave = async () => {
+    errEl.style.display = 'none';
     saveBtn.disabled = true;
     saveBtn.textContent = 'Saving...';
     const res = await chrome.runtime.sendMessage({
@@ -275,10 +386,43 @@ function showSavePrompt(pending: {
     });
     if (res?.ok) {
       banner.remove();
+      return;
+    }
+
+    if (!unlockRow) {
+      unlockRow = document.createElement('div');
+      unlockRow.className = 'pw-unlock-row';
+      unlockRow.style.marginBottom = '10px';
+      unlockInput = document.createElement('input');
+      unlockInput.type = 'password';
+      unlockInput.className = 'pw-input';
+      unlockInput.placeholder = 'Enter Master Password to save';
+      unlockRow.appendChild(unlockInput);
+      banner.insertBefore(unlockRow, actions);
+      unlockInput.focus();
+      saveBtn.disabled = false;
+      saveBtn.textContent = 'Unlock & Save';
+    } else if (unlockInput?.value) {
+      const unlockRes = await chrome.runtime.sendMessage({
+        type: 'UNLOCK_VAULT',
+        payload: { masterPassword: unlockInput.value },
+      });
+      if (unlockRes?.ok) {
+        await attemptSave();
+      } else {
+        errEl.textContent = unlockRes?.error || 'Incorrect master password.';
+        errEl.style.display = 'block';
+        saveBtn.disabled = false;
+        saveBtn.textContent = 'Unlock & Save';
+      }
     } else {
       saveBtn.disabled = false;
-      saveBtn.textContent = 'Unlock vault first';
+      saveBtn.textContent = 'Unlock & Save';
     }
+  };
+
+  saveBtn.addEventListener('click', () => {
+    void attemptSave();
   });
 
   actions.appendChild(dismissBtn);
@@ -286,6 +430,7 @@ function showSavePrompt(pending: {
   banner.appendChild(title);
   banner.appendChild(sub);
   banner.appendChild(actions);
+  banner.appendChild(errEl);
   root.appendChild(banner);
 }
 

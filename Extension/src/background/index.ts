@@ -1,5 +1,9 @@
 import { supabase } from '../services/supabase';
 import {
+  exportVaultKeyJwk,
+  importVaultKeyJwk,
+} from '../services/encryption.service';
+import {
   createEncryptedCredential,
   deleteCredentialRecord,
   fetchAndDecryptCredentials,
@@ -50,6 +54,34 @@ function matchHost(cred: DecryptedCredential, hostname: string): boolean {
   return false;
 }
 
+const SESSION_JWK_KEY = 'passwault_session_jwk';
+const SESSION_CREDS_KEY = 'passwault_session_creds';
+
+async function persistSessionVault(key: CryptoKey, creds: DecryptedCredential[]) {
+  if (!chrome.storage?.session) return;
+  const jwk = await exportVaultKeyJwk(key);
+  await chrome.storage.session.set({
+    [SESSION_JWK_KEY]: jwk,
+    [SESSION_CREDS_KEY]: creds,
+  });
+}
+
+async function clearSessionVault() {
+  if (!chrome.storage?.session) return;
+  await chrome.storage.session.remove([SESSION_JWK_KEY, SESSION_CREDS_KEY]);
+}
+
+async function ensureSessionRestored() {
+  if (vaultKey || !chrome.storage?.session) return;
+  const stored = await chrome.storage.session.get([SESSION_JWK_KEY, SESSION_CREDS_KEY]);
+  const jwk = stored[SESSION_JWK_KEY] as JsonWebKey | undefined;
+  const creds = stored[SESSION_CREDS_KEY] as DecryptedCredential[] | undefined;
+  if (jwk) {
+    vaultKey = await importVaultKeyJwk(jwk);
+    cachedCredentials = Array.isArray(creds) ? creds : [];
+  }
+}
+
 async function getCurrentUser() {
   const { data } = await supabase.auth.getSession();
   return data.session?.user ?? null;
@@ -86,6 +118,7 @@ async function buildState(): Promise<VaultStatePayload> {
 chrome.runtime.onMessage.addListener((message, _sender, sendResponse) => {
   (async () => {
     try {
+      await ensureSessionRestored();
       switch (message?.type) {
         case 'GET_STATE': {
           sendResponse({ ok: true, state: await buildState() });
@@ -115,6 +148,7 @@ chrome.runtime.onMessage.addListener((message, _sender, sendResponse) => {
           cachedSettings = null;
           cachedCredentials = [];
           pendingSave = null;
+          await clearSessionVault();
           sendResponse({ ok: true, state: await buildState() });
           break;
         }
@@ -130,6 +164,7 @@ chrome.runtime.onMessage.addListener((message, _sender, sendResponse) => {
           cachedSettings = settings;
           vaultKey = newKey;
           cachedCredentials = [];
+          await persistSessionVault(vaultKey, cachedCredentials);
           sendResponse({ ok: true, state: await buildState() });
           break;
         }
@@ -144,6 +179,7 @@ chrome.runtime.onMessage.addListener((message, _sender, sendResponse) => {
           const { masterPassword } = message.payload as { masterPassword: string };
           vaultKey = await unlockUserVault(masterPassword, cachedSettings);
           cachedCredentials = await fetchAndDecryptCredentials(user.id, vaultKey);
+          await persistSessionVault(vaultKey, cachedCredentials);
           sendResponse({ ok: true, state: await buildState() });
           break;
         }
@@ -151,6 +187,7 @@ chrome.runtime.onMessage.addListener((message, _sender, sendResponse) => {
         case 'LOCK_VAULT': {
           vaultKey = null;
           cachedCredentials = [];
+          await clearSessionVault();
           sendResponse({ ok: true, state: await buildState() });
           break;
         }
@@ -159,6 +196,7 @@ chrome.runtime.onMessage.addListener((message, _sender, sendResponse) => {
           const user = await getCurrentUser();
           if (!user || !vaultKey) throw new Error('Vault is locked.');
           cachedCredentials = await fetchAndDecryptCredentials(user.id, vaultKey);
+          await persistSessionVault(vaultKey, cachedCredentials);
           sendResponse({ ok: true, state: await buildState() });
           break;
         }
@@ -200,6 +238,7 @@ chrome.runtime.onMessage.addListener((message, _sender, sendResponse) => {
           const created = await createEncryptedCredential(user.id, input, vaultKey);
           cachedCredentials = [created, ...cachedCredentials];
           pendingSave = null;
+          await persistSessionVault(vaultKey, cachedCredentials);
           sendResponse({ ok: true, credential: created, state: await buildState() });
           break;
         }
@@ -215,6 +254,7 @@ chrome.runtime.onMessage.addListener((message, _sender, sendResponse) => {
           cachedCredentials = cachedCredentials.map((c) =>
             c.id === id ? updated : c
           );
+          await persistSessionVault(vaultKey, cachedCredentials);
           sendResponse({ ok: true, credential: updated, state: await buildState() });
           break;
         }
@@ -225,6 +265,7 @@ chrome.runtime.onMessage.addListener((message, _sender, sendResponse) => {
           const { id } = message.payload as { id: string };
           await deleteCredentialRecord(user.id, id);
           cachedCredentials = cachedCredentials.filter((c) => c.id !== id);
+          await persistSessionVault(vaultKey, cachedCredentials);
           sendResponse({ ok: true, state: await buildState() });
           break;
         }
