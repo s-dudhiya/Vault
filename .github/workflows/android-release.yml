@@ -48,6 +48,13 @@ jobs:
           restore-keys: |
             passwault-release-keystore-
 
+      - name: Read app version from package.json
+        id: app_version
+        shell: bash
+        run: |
+          VERSION=$(node -p "require('./Vault/package.json').version")
+          echo "version=$VERSION" >> "$GITHUB_OUTPUT"
+
       - name: Install dependencies
         working-directory: Vault
         run: npm ci
@@ -74,7 +81,7 @@ jobs:
         working-directory: Vault/android
         run: |
           chmod +x ./gradlew
-          ./gradlew assembleRelease --no-daemon -PversionCode=${{ github.run_number }} -PversionName=1.0.${{ github.run_number }}
+          ./gradlew assembleRelease --no-daemon -PversionCode=${{ github.run_number }} -PversionName=${{ steps.app_version.outputs.version }}
 
       - name: Align and sign APK with consistent fingerprint
         id: sign_apk
@@ -83,7 +90,7 @@ jobs:
           BUILD_TOOLS_DIR=$(ls -d "$ANDROID_HOME/build-tools/"* | sort -V | tail -n 1)
           UNSIGNED_APK=$(find Vault/android/app/build/outputs/apk/release -name "*.apk" | head -n 1)
           ALIGNED_APK="Vault/android/app/build/outputs/apk/release/app-release-aligned.apk"
-          FINAL_APK="Passwault_1.0.${{ github.run_number }}.apk"
+          FINAL_APK="Passwault_${{ steps.app_version.outputs.version }}.apk"
 
           "$BUILD_TOOLS_DIR/zipalign" -f -p 4 "$UNSIGNED_APK" "$ALIGNED_APK"
 
@@ -133,10 +140,10 @@ jobs:
       - name: Publish new GitHub Release
         uses: softprops/action-gh-release@v2
         with:
-          tag_name: v1.0.${{ github.run_number }}
-          name: Passwault 1.0.${{ github.run_number }}
+          tag_name: v${{ steps.app_version.outputs.version }}
+          name: Passwault ${{ steps.app_version.outputs.version }}
           body: |
-            Automated optimized Android APK build (`Passwault_1.0.${{ github.run_number }}.apk`) for commit `${{ github.sha }}`.
+            Automated optimized Android APK build (`Passwault_${{ steps.app_version.outputs.version }}.apk`) for commit `${{ github.sha }}`.
 
             - **SHA-256 Signing Fingerprint:** `${{ steps.sign_apk.outputs.sha256_fp }}`
           files: ${{ steps.sign_apk.outputs.apk_path }}
