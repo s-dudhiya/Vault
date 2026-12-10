@@ -327,8 +327,12 @@ function bindPasswordField(passwordInput: HTMLInputElement) {
       username: user,
       password: pwd,
     };
-    void chrome.runtime.sendMessage({ type: 'SET_PENDING_SAVE', payload });
-    showSavePrompt(payload);
+    chrome.runtime.sendMessage({ type: 'SET_PENDING_SAVE', payload }, (res) => {
+      if (chrome.runtime.lastError) return;
+      if (res?.shouldPrompt) {
+        showSavePrompt(payload);
+      }
+    });
   };
 
   if (passwordInput.form) {

@@ -232,21 +232,23 @@ chrome.runtime.onMessage.addListener((message, _sender, sendResponse) => {
         case 'SET_PENDING_SAVE': {
           const data = message.payload as typeof pendingSave;
           if (!data || !data.password) {
-            sendResponse({ ok: true });
+            sendResponse({ ok: true, shouldPrompt: false });
             break;
           }
+          const incomingUser = data.username.trim().toLowerCase();
           const alreadyExists =
-            vaultKey &&
-            cachedCredentials.some(
-              (c) =>
-                matchHost(c, data.hostname) &&
-                c.username.toLowerCase() === data.username.toLowerCase() &&
-                c.password === data.password
-            );
+            Boolean(vaultKey) &&
+            cachedCredentials.some((c) => {
+              if (!matchHost(c, data.hostname)) return false;
+              if (c.password !== data.password) return false;
+              return !incomingUser || c.username.trim().toLowerCase() === incomingUser;
+            });
           if (!alreadyExists) {
             pendingSave = data;
+          } else {
+            pendingSave = null;
           }
-          sendResponse({ ok: true });
+          sendResponse({ ok: true, shouldPrompt: !alreadyExists });
           break;
         }
 
