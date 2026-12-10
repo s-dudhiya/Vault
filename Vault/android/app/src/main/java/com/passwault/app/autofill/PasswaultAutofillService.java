@@ -111,7 +111,9 @@ public class PasswaultAutofillService extends AutofillService {
             SaveInfo saveInfo = new SaveInfo.Builder(
                 saveType,
                 requiredIds.toArray(new AutofillId[0])
-            ).build();
+            )
+                .setFlags(SaveInfo.FLAG_SAVE_ON_ALL_VIEWS_INVISIBLE)
+                .build();
             responseBuilder.setSaveInfo(saveInfo);
         }
 
@@ -227,7 +229,9 @@ public class PasswaultAutofillService extends AutofillService {
         }
 
         AutofillId autofillId = node.getAutofillId();
-        if (autofillId != null && node.getAutofillType() == View.AUTOFILL_TYPE_TEXT) {
+        boolean isHtmlInput = node.getHtmlInfo() != null
+            && "input".equalsIgnoreCase(node.getHtmlInfo().getTag());
+        if (autofillId != null && (node.getAutofillType() == View.AUTOFILL_TYPE_TEXT || isHtmlInput)) {
             String textVal = node.getAutofillValue() != null && node.getAutofillValue().isText()
                 ? node.getAutofillValue().getTextValue().toString()
                 : null;
