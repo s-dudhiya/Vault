@@ -90,8 +90,7 @@ export function UpdateRequiredModal() {
         </div>
 
         <p className="mt-3 text-xs leading-relaxed text-text-secondary">
-          Install the latest version of Passwault from GitHub Releases to
-          continue.
+          A new version of Passwault is required to continue.
         </p>
 
         {downloading && (
