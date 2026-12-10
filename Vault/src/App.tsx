@@ -10,11 +10,13 @@ import { Dashboard } from './pages/Dashboard';
 import { Vault } from './pages/Vault';
 import { Generator } from './pages/Generator';
 import { Settings } from './pages/Settings';
+import { UpdateRequiredModal } from './components/common/UpdateRequiredModal';
 
 export function App() {
   return (
     <BrowserRouter>
       <ToastProvider>
+        <UpdateRequiredModal />
         <AuthProvider>
           <VaultProvider>
             <Routes>

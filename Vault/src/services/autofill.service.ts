@@ -1,4 +1,4 @@
-import { Capacitor, registerPlugin } from '@capacitor/core';
+import { Capacitor, PluginListenerHandle, registerPlugin } from '@capacitor/core';
 import { DecryptedCredential } from '../types';
 
 export interface AutofillStatus {
@@ -13,7 +13,18 @@ export interface PendingAutofillSave {
   website_url: string;
 }
 
+export interface AppVersionInfo {
+  versionName: string;
+  versionCode: number;
+}
+
 interface PasswaultAutofillPluginInterface {
+  getAppVersion(): Promise<AppVersionInfo>;
+  downloadAndInstallUpdate(options: { url: string }): Promise<void>;
+  addListener(
+    eventName: 'updateProgress',
+    listenerFunc: (data: { progress: number }) => void
+  ): Promise<PluginListenerHandle>;
   getStatus(): Promise<AutofillStatus>;
   requestEnableAutofill(): Promise<AutofillStatus>;
   syncVault(options: {
@@ -35,6 +46,33 @@ const PasswaultAutofill = registerPlugin<PasswaultAutofillPluginInterface>(
 
 export function isNativeAndroid(): boolean {
   return Capacitor.isNativePlatform() && Capacitor.getPlatform() === 'android';
+}
+
+export async function getInstalledAppVersion(): Promise<AppVersionInfo> {
+  if (!isNativeAndroid()) {
+    return { versionName: '1.0.0', versionCode: 1 };
+  }
+  return PasswaultAutofill.getAppVersion();
+}
+
+export async function downloadAndInstallApkUpdate(
+  url: string,
+  onProgress?: (percent: number) => void
+): Promise<void> {
+  if (!isNativeAndroid()) return;
+  let handle: PluginListenerHandle | undefined;
+  if (onProgress) {
+    handle = await PasswaultAutofill.addListener('updateProgress', (data) => {
+      if (typeof data?.progress === 'number') {
+        onProgress(data.progress);
+      }
+    });
+  }
+  try {
+    await PasswaultAutofill.downloadAndInstallUpdate({ url });
+  } finally {
+    await handle?.remove();
+  }
 }
 
 export async function getAndroidAutofillStatus(): Promise<AutofillStatus> {

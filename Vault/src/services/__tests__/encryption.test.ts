@@ -10,6 +10,7 @@ import {
   evaluatePasswordStrength,
   generateSecurePassword,
 } from '../../utils/password';
+import { compareSemver, normalizeVersion } from '../update.service';
 
 describe('Encryption Service (AES-256-GCM + PBKDF2)', () => {
   it('creates a vault key bundle, unlocks it, and encrypts/decrypts fields', async () => {
@@ -100,5 +101,14 @@ describe('Password Generator & Strength Evaluator', () => {
   it('evaluates weak and strong passwords accurately', () => {
     expect(evaluatePasswordStrength('abc').score).toBe(1);
     expect(evaluatePasswordStrength('Correct!Horse99Battery').score).toBe(4);
+  });
+});
+
+describe('Update Service Version Comparison', () => {
+  it('normalizes version tags and compares semver accurately', () => {
+    expect(normalizeVersion('v1.0.12')).toBe('1.0.12');
+    expect(compareSemver('v1.0.12', '1.0.9')).toBe(1);
+    expect(compareSemver('1.0.9', 'v1.0.9')).toBe(0);
+    expect(compareSemver('1.0.8', 'v1.0.10')).toBe(-1);
   });
 });

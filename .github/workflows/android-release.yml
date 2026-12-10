@@ -44,6 +44,8 @@ jobs:
         with:
           path: .signing/passwault-release.keystore
           key: passwault-release-keystore-v1
+          restore-keys: |
+            passwault-release-keystore-
 
       - name: Install dependencies
         working-directory: Vault

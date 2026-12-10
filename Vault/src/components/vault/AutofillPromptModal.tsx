@@ -101,6 +101,12 @@ export function AutofillPromptModal() {
           </span>
         </div>
 
+        <p className="rounded-md border border-border bg-bg px-3 py-2 text-[11px] leading-relaxed text-text-secondary">
+          Using Chrome? Also open <strong>Chrome → Settings → Autofill services</strong> and
+          select <strong>Autofill using another service</strong> so Chrome uses Passwault
+          instead of Google Password Manager.
+        </p>
+
         <div className="flex flex-col-reverse gap-2 pt-1 sm:flex-row sm:justify-end">
           <Button variant="outline" onClick={handleDismiss} disabled={requesting}>
             Not now

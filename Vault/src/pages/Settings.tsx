@@ -387,36 +387,43 @@ export function Settings() {
         </div>
 
         {nativeAndroid && (
-          <div className="flex flex-col gap-3 border-t border-border pt-4 sm:flex-row sm:items-center sm:justify-between">
-            <div className="text-xs">
-              <span className="text-text-muted">Autofill service status: </span>
-              <span
-                className={`font-semibold ${
-                  autofillStatus.enabled ? 'text-success' : 'text-warning'
-                }`}
+          <div className="space-y-3 border-t border-border pt-4">
+            <div className="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
+              <div className="text-xs">
+                <span className="text-text-muted">Autofill service status: </span>
+                <span
+                  className={`font-semibold ${
+                    autofillStatus.enabled ? 'text-success' : 'text-warning'
+                  }`}
+                >
+                  {autofillStatus.enabled ? 'Enabled' : 'Not enabled'}
+                </span>
+              </div>
+              <Button
+                variant={autofillStatus.enabled ? 'outline' : 'primary'}
+                size="sm"
+                onClick={async () => {
+                  try {
+                    const updated = await requestEnableAndroidAutofill();
+                    setAutofillStatus(updated);
+                  } catch (err) {
+                    showToast({
+                      title: 'Autofill unavailable',
+                      description:
+                        err instanceof Error ? err.message : 'Unable to open system settings.',
+                      variant: 'error',
+                    });
+                  }
+                }}
               >
-                {autofillStatus.enabled ? 'Enabled' : 'Not enabled'}
-              </span>
+                {autofillStatus.enabled ? 'Manage Android Autofill' : 'Enable Android Autofill'}
+              </Button>
             </div>
-            <Button
-              variant={autofillStatus.enabled ? 'outline' : 'primary'}
-              size="sm"
-              onClick={async () => {
-                try {
-                  const updated = await requestEnableAndroidAutofill();
-                  setAutofillStatus(updated);
-                } catch (err) {
-                  showToast({
-                    title: 'Autofill unavailable',
-                    description:
-                      err instanceof Error ? err.message : 'Unable to open system settings.',
-                    variant: 'error',
-                  });
-                }
-              }}
-            >
-              {autofillStatus.enabled ? 'Manage Android Autofill' : 'Enable Android Autofill'}
-            </Button>
+            <p className="text-[11px] leading-relaxed text-text-muted">
+              For Chrome: open <strong>Chrome → Settings → Autofill services</strong> and
+              select <strong>Autofill using another service</strong> so Chrome uses Passwault
+              instead of Google Password Manager.
+            </p>
           </div>
         )}
       </section>

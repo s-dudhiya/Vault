@@ -33,8 +33,10 @@ public class PasswaultAutofillService extends AutofillService {
 
     private static final class ParsedFields {
         AutofillId usernameId;
+        AutofillId lastTextInputId;
         AutofillId passwordId;
         String usernameValue;
+        String lastTextValue;
         String passwordValue;
         String webDomain;
         String packageName;
@@ -208,6 +210,10 @@ public class PasswaultAutofillService extends AutofillService {
             AssistStructure.WindowNode windowNode = structure.getWindowNodeAt(i);
             traverseNode(windowNode.getRootViewNode(), parsed);
         }
+        if (parsed.usernameId == null && parsed.passwordId != null && parsed.lastTextInputId != null) {
+            parsed.usernameId = parsed.lastTextInputId;
+            parsed.usernameValue = parsed.lastTextValue;
+        }
         return parsed;
     }
 
@@ -222,16 +228,19 @@ public class PasswaultAutofillService extends AutofillService {
 
         AutofillId autofillId = node.getAutofillId();
         if (autofillId != null && node.getAutofillType() == View.AUTOFILL_TYPE_TEXT) {
+            String textVal = node.getAutofillValue() != null && node.getAutofillValue().isText()
+                ? node.getAutofillValue().getTextValue().toString()
+                : null;
+
             if (isPasswordNode(node)) {
                 parsed.passwordId = autofillId;
-                if (node.getAutofillValue() != null && node.getAutofillValue().isText()) {
-                    parsed.passwordValue = node.getAutofillValue().getTextValue().toString();
-                }
+                parsed.passwordValue = textVal;
             } else if (isUsernameNode(node)) {
                 parsed.usernameId = autofillId;
-                if (node.getAutofillValue() != null && node.getAutofillValue().isText()) {
-                    parsed.usernameValue = node.getAutofillValue().getTextValue().toString();
-                }
+                parsed.usernameValue = textVal;
+            } else if (parsed.passwordId == null && isEditableTextField(node)) {
+                parsed.lastTextInputId = autofillId;
+                parsed.lastTextValue = textVal;
             }
         }
 
@@ -300,8 +309,8 @@ public class PasswaultAutofillService extends AutofillService {
                     && (val.contains("username") || val.contains("email"))) {
                     return true;
                 }
-                if ("name".equals(key)
-                    && (val.contains("email") || val.contains("user") || val.contains("login"))) {
+                if (("name".equals(key) || "id".equals(key) || "placeholder".equals(key) || "aria-label".equals(key))
+                    && (val.contains("email") || val.contains("user") || val.contains("login") || val.contains("account"))) {
                     return true;
                 }
             }
@@ -316,10 +325,30 @@ public class PasswaultAutofillService extends AutofillService {
         }
         String idEntry = node.getIdEntry() != null ? node.getIdEntry().toLowerCase(Locale.US) : "";
         String hint = node.getHint() != null ? node.getHint().toLowerCase(Locale.US) : "";
+        String desc = node.getContentDescription() != null ? node.getContentDescription().toString().toLowerCase(Locale.US) : "";
         return idEntry.contains("email")
             || idEntry.contains("user")
             || idEntry.contains("login")
             || hint.contains("email")
-            || hint.contains("username");
+            || hint.contains("username")
+            || desc.contains("email")
+            || desc.contains("username");
+    }
+
+    private boolean isEditableTextField(AssistStructure.ViewNode node) {
+        if (node.getInputType() != InputType.TYPE_NULL) {
+            return true;
+        }
+        ViewStructure.HtmlInfo htmlInfo = node.getHtmlInfo();
+        if (htmlInfo != null && "input".equalsIgnoreCase(htmlInfo.getTag())) {
+            for (Pair<String, String> attr : htmlInfo.getAttributes()) {
+                if ("type".equalsIgnoreCase(attr.first)) {
+                    String t = attr.second != null ? attr.second.toLowerCase(Locale.US) : "text";
+                    return "text".equals(t) || "email".equals(t) || "tel".equals(t);
+                }
+            }
+            return true;
+        }
+        return false;
     }
 }
