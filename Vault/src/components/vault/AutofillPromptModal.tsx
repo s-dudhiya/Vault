@@ -1,5 +1,5 @@
 import { useEffect, useState } from 'react';
-import { ShieldCheck, Smartphone } from 'lucide-react';
+import { CheckCircle2, Globe, ShieldCheck, Smartphone } from 'lucide-react';
 import { Modal } from '../common/Modal';
 import { Button } from '../common/Button';
 import {
@@ -51,14 +51,14 @@ export function AutofillPromptModal() {
         showToast({
           title: 'Passwault Autofill enabled',
           description:
-            'Passwault can now detect login fields and autofill or save passwords.',
+            'Passwault is now active for apps and browsers.',
           variant: 'success',
         });
       } else {
         showToast({
           title: 'Select Passwault in Android Settings',
           description:
-            'Choose Passwault as your Autofill service to enable automatic password filling.',
+            'Choose Passwault as your Autofill service to enable automatic filling.',
           variant: 'info',
         });
       }
@@ -77,41 +77,57 @@ export function AutofillPromptModal() {
     <Modal
       open={open}
       onClose={handleDismiss}
-      title="Enable Passwault Autofill"
-      description="System-wide password detection for your phone's browsers and apps."
+      title="Set up Passwault Autofill"
+      description="Fill and save logins automatically across your phone."
       maxWidthClass="max-w-md"
     >
       <div className="space-y-4">
-        <div className="flex items-start gap-3 rounded-md border border-border bg-surface-subtle p-3.5">
-          <div className="flex h-9 w-9 shrink-0 items-center justify-center rounded-md bg-primary-tint text-primary">
-            <Smartphone className="h-4 w-4" aria-hidden="true" />
+        <div className="divide-y divide-border rounded-lg border border-border bg-bg">
+          <div className="flex items-start gap-3 p-3.5">
+            <div className="flex h-8 w-8 shrink-0 items-center justify-center rounded-md bg-primary text-surface">
+              <Smartphone className="h-4 w-4" aria-hidden="true" />
+            </div>
+            <div className="min-w-0">
+              <p className="text-xs font-semibold text-text">
+                1. Allow Passwault Autofill Service
+              </p>
+              <p className="mt-0.5 text-xs leading-relaxed text-text-secondary">
+                Select Passwault in Android&apos;s system Autofill picker to detect
+                login fields and offer to save new passwords.
+              </p>
+            </div>
           </div>
-          <p className="text-xs leading-relaxed text-text-secondary">
-            Allow Passwault as your Android Autofill Service to automatically detect
-            username and password fields on websites and apps, fill your saved
-            credentials, and save new logins.
-          </p>
+
+          <div className="flex items-start gap-3 p-3.5">
+            <div className="flex h-8 w-8 shrink-0 items-center justify-center rounded-md bg-surface-subtle text-text-secondary">
+              <Globe className="h-4 w-4" aria-hidden="true" />
+            </div>
+            <div className="min-w-0">
+              <p className="text-xs font-semibold text-text">
+                2. Using Chrome? Switch Autofill provider
+              </p>
+              <p className="mt-0.5 text-xs leading-relaxed text-text-secondary">
+                In Chrome, open <strong>Settings → Autofill services</strong> and
+                choose <strong>Autofill using another service</strong>.
+              </p>
+            </div>
+          </div>
         </div>
 
-        <div className="flex items-center gap-2 text-xs text-text-muted">
-          <ShieldCheck className="h-4 w-4 shrink-0 text-success" aria-hidden="true" />
+        <div className="flex items-center gap-2 rounded-md bg-success-tint px-3 py-2 text-xs text-success">
+          <ShieldCheck className="h-4 w-4 shrink-0" aria-hidden="true" />
           <span>
             Credentials are only shared with Android Autofill while your vault is
             unlocked.
           </span>
         </div>
 
-        <p className="rounded-md border border-border bg-bg px-3 py-2 text-[11px] leading-relaxed text-text-secondary">
-          Using Chrome? Also open <strong>Chrome → Settings → Autofill services</strong> and
-          select <strong>Autofill using another service</strong> so Chrome uses Passwault
-          instead of Google Password Manager.
-        </p>
-
         <div className="flex flex-col-reverse gap-2 pt-1 sm:flex-row sm:justify-end">
           <Button variant="outline" onClick={handleDismiss} disabled={requesting}>
-            Not now
+            Later
           </Button>
           <Button onClick={handleEnable} loading={requesting}>
+            <CheckCircle2 className="h-4 w-4" aria-hidden="true" />
             Allow Autofill
           </Button>
         </div>

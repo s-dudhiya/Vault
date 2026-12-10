@@ -1,6 +1,6 @@
 import React, { useCallback, useEffect, useState } from 'react';
 import { useNavigate } from 'react-router-dom';
-import { Lock, LogOut, ShieldCheck, Smartphone } from 'lucide-react';
+import { Fingerprint, Lock, LogOut, ShieldCheck, Smartphone } from 'lucide-react';
 import { useAuth } from '../contexts/AuthContext';
 import { useVault } from '../contexts/VaultContext';
 import { useToast } from '../contexts/ToastContext';
@@ -10,7 +10,10 @@ import {
 } from '../services/auth.service';
 import {
   AutofillStatus,
+  BiometricStatus,
+  disableBiometricUnlock,
   getAndroidAutofillStatus,
+  getBiometricStatus,
   isNativeAndroid,
   requestEnableAndroidAutofill,
 } from '../services/autofill.service';
@@ -47,18 +50,26 @@ export function Settings() {
   const [confirmNewMaster, setConfirmNewMaster] = useState('');
   const [savingMaster, setSavingMaster] = useState(false);
 
-  // Android Autofill state
+  // Android Autofill & Biometric state
   const nativeAndroid = isNativeAndroid();
   const [autofillStatus, setAutofillStatus] = useState<AutofillStatus>({
     supported: false,
     enabled: false,
   });
+  const [biometricStatus, setBiometricStatus] = useState<BiometricStatus>({
+    available: false,
+    enrolled: false,
+  });
 
   const refreshAutofillStatus = useCallback(async () => {
     if (!nativeAndroid) return;
     try {
-      const status = await getAndroidAutofillStatus();
+      const [status, bio] = await Promise.all([
+        getAndroidAutofillStatus(),
+        getBiometricStatus(),
+      ]);
       setAutofillStatus(status);
+      setBiometricStatus(bio);
     } catch {
       // Ignore on unsupported environments
     }
@@ -180,6 +191,10 @@ export function Settings() {
     setSavingMaster(true);
     try {
       await updateMasterPassword(currentMaster, newMaster);
+      if (nativeAndroid && biometricStatus.enrolled) {
+        const updatedBio = await disableBiometricUnlock();
+        setBiometricStatus(updatedBio);
+      }
       setCurrentMaster('');
       setNewMaster('');
       setConfirmNewMaster('');
@@ -367,6 +382,46 @@ export function Settings() {
           </form>
         )}
       </section>
+
+      {/* Fingerprint Vault Unlock (Android) */}
+      {nativeAndroid && biometricStatus.available && (
+        <section className="rounded-lg border border-border bg-surface p-5 sm:p-6 space-y-3">
+          <div className="flex items-start gap-3">
+            <div className="flex h-9 w-9 shrink-0 items-center justify-center rounded-md bg-primary-tint text-primary">
+              <Fingerprint className="h-4 w-4" aria-hidden="true" />
+            </div>
+            <div>
+              <h2 className="text-base font-semibold text-text">
+                Fingerprint Vault Unlock
+              </h2>
+              <p className="mt-0.5 text-xs leading-relaxed text-text-secondary">
+                {biometricStatus.enrolled
+                  ? 'Fingerprint unlock is enabled on this device using Android Keystore.'
+                  : 'Lock your vault and unlock with your Master Password once to enable Fingerprint unlock.'}
+              </p>
+            </div>
+          </div>
+
+          {biometricStatus.enrolled && (
+            <div className="flex justify-end border-t border-border pt-3">
+              <Button
+                variant="outline"
+                size="sm"
+                onClick={async () => {
+                  const updated = await disableBiometricUnlock();
+                  setBiometricStatus(updated);
+                  showToast({
+                    title: 'Fingerprint unlock disabled',
+                    variant: 'info',
+                  });
+                }}
+              >
+                Disable Fingerprint Unlock
+              </Button>
+            </div>
+          )}
+        </section>
+      )}
 
       {/* Android System Autofill */}
       <section className="rounded-lg border border-border bg-surface p-5 sm:p-6 space-y-4">

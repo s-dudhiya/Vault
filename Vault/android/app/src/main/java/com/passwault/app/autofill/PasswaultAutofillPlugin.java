@@ -36,6 +36,71 @@ public class PasswaultAutofillPlugin extends Plugin {
     private String pendingUpdateUrl;
 
     @PluginMethod
+    public void getBiometricStatus(PluginCall call) {
+        JSObject result = new JSObject();
+        result.put("available", BiometricVaultHelper.isAvailable(getContext()));
+        result.put("enrolled", BiometricVaultHelper.isEnrolled(getContext()));
+        call.resolve(result);
+    }
+
+    @PluginMethod
+    public void enrollBiometricUnlock(PluginCall call) {
+        String masterPassword = call.getString("masterPassword", "");
+        if (masterPassword == null || masterPassword.isEmpty()) {
+            call.reject("Master password is required.");
+            return;
+        }
+        if (getActivity() == null) {
+            call.reject("Activity unavailable.");
+            return;
+        }
+        BiometricVaultHelper.enroll(getActivity(), masterPassword, new BiometricVaultHelper.BiometricCallback() {
+            @Override
+            public void onSuccess(String ignored) {
+                JSObject result = new JSObject();
+                result.put("available", true);
+                result.put("enrolled", true);
+                call.resolve(result);
+            }
+
+            @Override
+            public void onError(String message) {
+                call.reject(message);
+            }
+        });
+    }
+
+    @PluginMethod
+    public void authenticateBiometricUnlock(PluginCall call) {
+        if (getActivity() == null) {
+            call.reject("Activity unavailable.");
+            return;
+        }
+        BiometricVaultHelper.authenticateAndUnlock(getActivity(), new BiometricVaultHelper.BiometricCallback() {
+            @Override
+            public void onSuccess(String masterPassword) {
+                JSObject result = new JSObject();
+                result.put("masterPassword", masterPassword);
+                call.resolve(result);
+            }
+
+            @Override
+            public void onError(String message) {
+                call.reject(message);
+            }
+        });
+    }
+
+    @PluginMethod
+    public void disableBiometricUnlock(PluginCall call) {
+        BiometricVaultHelper.clear(getContext());
+        JSObject result = new JSObject();
+        result.put("available", BiometricVaultHelper.isAvailable(getContext()));
+        result.put("enrolled", false);
+        call.resolve(result);
+    }
+
+    @PluginMethod
     public void getAppVersion(PluginCall call) {
         try {
             PackageManager pm = getContext().getPackageManager();

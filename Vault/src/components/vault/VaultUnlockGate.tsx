@@ -1,10 +1,17 @@
-import React, { useState } from 'react';
-import { Lock, ShieldAlert } from 'lucide-react';
+import React, { useCallback, useEffect, useRef, useState } from 'react';
+import { Fingerprint, Lock, ShieldAlert } from 'lucide-react';
 import { useVault } from '../../contexts/VaultContext';
 import { useToast } from '../../contexts/ToastContext';
 import { Input } from '../common/Input';
 import { Button } from '../common/Button';
 import { PasswordStrengthMeter } from '../common/PasswordStrengthMeter';
+import {
+  authenticateBiometricUnlock,
+  BiometricStatus,
+  enrollBiometricUnlock,
+  getBiometricStatus,
+  isNativeAndroid,
+} from '../../services/autofill.service';
 
 interface VaultUnlockGateProps {
   children: React.ReactNode;
@@ -17,8 +24,57 @@ export function VaultUnlockGate({ children }: VaultUnlockGateProps) {
   const [masterPassword, setMasterPassword] = useState('');
   const [confirmMasterPassword, setConfirmMasterPassword] = useState('');
   const [acknowledged, setAcknowledged] = useState(false);
+  const [enableBiometricOnUnlock, setEnableBiometricOnUnlock] = useState(true);
   const [submitting, setSubmitting] = useState(false);
+  const [biometricLoading, setBiometricLoading] = useState(false);
   const [error, setError] = useState<string | null>(null);
+  const [biometricStatus, setBiometricStatus] = useState<BiometricStatus>({
+    available: false,
+    enrolled: false,
+  });
+  const autoPromptedRef = useRef(false);
+
+  const handleBiometricUnlock = useCallback(async () => {
+    setError(null);
+    setBiometricLoading(true);
+    try {
+      const recoveredMaster = await authenticateBiometricUnlock();
+      await unlockVault(recoveredMaster);
+      showToast({
+        title: 'Vault unlocked',
+        variant: 'success',
+      });
+    } catch (err) {
+      const msg = err instanceof Error ? err.message : '';
+      if (msg && !msg.toLowerCase().includes('use master password') && !msg.toLowerCase().includes('cancel')) {
+        setError(msg);
+      }
+    } finally {
+      setBiometricLoading(false);
+    }
+  }, [unlockVault, showToast]);
+
+  useEffect(() => {
+    if (!isNativeAndroid() || !hasVault || isUnlocked || isCheckingVault) return;
+
+    let mounted = true;
+    getBiometricStatus()
+      .then((status) => {
+        if (!mounted) return;
+        setBiometricStatus(status);
+        if (status.available && status.enrolled && !autoPromptedRef.current) {
+          autoPromptedRef.current = true;
+          void handleBiometricUnlock();
+        }
+      })
+      .catch(() => {
+        // Ignore if biometric unavailable
+      });
+
+    return () => {
+      mounted = false;
+    };
+  }, [hasVault, isUnlocked, isCheckingVault, handleBiometricUnlock]);
 
   if (isCheckingVault) {
     return (
@@ -78,7 +134,22 @@ export function VaultUnlockGate({ children }: VaultUnlockGateProps) {
 
     setSubmitting(true);
     try {
-      await unlockVault(masterPassword);
+      const enteredMaster = masterPassword;
+      await unlockVault(enteredMaster);
+
+      if (
+        isNativeAndroid() &&
+        biometricStatus.available &&
+        !biometricStatus.enrolled &&
+        enableBiometricOnUnlock
+      ) {
+        try {
+          await enrollBiometricUnlock(enteredMaster);
+        } catch {
+          // Non-fatal if user cancels fingerprint enrollment
+        }
+      }
+
       setMasterPassword('');
       showToast({
         title: 'Vault unlocked',
@@ -173,8 +244,8 @@ export function VaultUnlockGate({ children }: VaultUnlockGateProps) {
 
   return (
     <div className="mx-auto max-w-md py-6">
-      <div className="rounded-lg border border-border bg-surface p-6">
-        <div className="mb-5 flex items-start gap-3">
+      <div className="rounded-lg border border-border bg-surface p-6 space-y-5">
+        <div className="flex items-start gap-3">
           <div className="flex h-10 w-10 shrink-0 items-center justify-center rounded-md bg-primary-tint text-primary">
             <Lock className="h-5 w-5" aria-hidden="true" />
           </div>
@@ -186,6 +257,28 @@ export function VaultUnlockGate({ children }: VaultUnlockGateProps) {
           </div>
         </div>
 
+        {biometricStatus.available && biometricStatus.enrolled && (
+          <>
+            <Button
+              type="button"
+              variant="outline"
+              fullWidth
+              loading={biometricLoading}
+              onClick={handleBiometricUnlock}
+            >
+              <Fingerprint className="h-4 w-4 text-primary" aria-hidden="true" />
+              Unlock with Fingerprint
+            </Button>
+
+            <div className="relative flex items-center justify-center">
+              <div className="w-full border-t border-border" />
+              <span className="bg-surface px-2.5 text-[11px] uppercase tracking-wider text-text-muted">
+                or
+              </span>
+            </div>
+          </>
+        )}
+
         <form onSubmit={handleUnlock} className="space-y-4">
           <Input
             label="Master Password"
@@ -195,9 +288,23 @@ export function VaultUnlockGate({ children }: VaultUnlockGateProps) {
             placeholder="Enter master password"
             autoComplete="current-password"
             error={error ?? undefined}
-            autoFocus
+            autoFocus={!biometricStatus.enrolled}
             required
           />
+
+          {isNativeAndroid() &&
+            biometricStatus.available &&
+            !biometricStatus.enrolled && (
+              <label className="flex cursor-pointer items-center gap-2.5 rounded-md border border-border bg-surface-subtle px-3 py-2.5 text-xs text-text-secondary">
+                <input
+                  type="checkbox"
+                  checked={enableBiometricOnUnlock}
+                  onChange={(e) => setEnableBiometricOnUnlock(e.target.checked)}
+                  className="h-4 w-4 accent-primary"
+                />
+                <span>Enable Fingerprint unlock for future sessions</span>
+              </label>
+            )}
 
           <Button type="submit" fullWidth loading={submitting}>
             Unlock Vault

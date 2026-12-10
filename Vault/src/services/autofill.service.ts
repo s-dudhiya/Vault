@@ -18,7 +18,16 @@ export interface AppVersionInfo {
   versionCode: number;
 }
 
+export interface BiometricStatus {
+  available: boolean;
+  enrolled: boolean;
+}
+
 interface PasswaultAutofillPluginInterface {
+  getBiometricStatus(): Promise<BiometricStatus>;
+  enrollBiometricUnlock(options: { masterPassword: string }): Promise<BiometricStatus>;
+  authenticateBiometricUnlock(): Promise<{ masterPassword: string }>;
+  disableBiometricUnlock(): Promise<BiometricStatus>;
   getAppVersion(): Promise<AppVersionInfo>;
   downloadAndInstallUpdate(options: { url: string }): Promise<void>;
   addListener(
@@ -46,6 +55,40 @@ const PasswaultAutofill = registerPlugin<PasswaultAutofillPluginInterface>(
 
 export function isNativeAndroid(): boolean {
   return Capacitor.isNativePlatform() && Capacitor.getPlatform() === 'android';
+}
+
+export async function getBiometricStatus(): Promise<BiometricStatus> {
+  if (!isNativeAndroid()) {
+    return { available: false, enrolled: false };
+  }
+  return PasswaultAutofill.getBiometricStatus();
+}
+
+export async function enrollBiometricUnlock(
+  masterPassword: string
+): Promise<BiometricStatus> {
+  if (!isNativeAndroid()) {
+    return { available: false, enrolled: false };
+  }
+  return PasswaultAutofill.enrollBiometricUnlock({ masterPassword });
+}
+
+export async function authenticateBiometricUnlock(): Promise<string> {
+  if (!isNativeAndroid()) {
+    throw new Error('Biometric unlock is only available on Android.');
+  }
+  const result = await PasswaultAutofill.authenticateBiometricUnlock();
+  if (!result?.masterPassword) {
+    throw new Error('Biometric authentication failed.');
+  }
+  return result.masterPassword;
+}
+
+export async function disableBiometricUnlock(): Promise<BiometricStatus> {
+  if (!isNativeAndroid()) {
+    return { available: false, enrolled: false };
+  }
+  return PasswaultAutofill.disableBiometricUnlock();
 }
 
 export async function getInstalledAppVersion(): Promise<AppVersionInfo> {
